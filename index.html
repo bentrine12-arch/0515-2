@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式水果語音學習網頁</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: 'PingFang TC', 'Microsoft JhengHei', Arial, sans-serif;
+            /* 將主視覺替換為圖一的粉綠色 */
+            background-color: #e1f7c7;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            display: flex;
+            flex-direction: row;
+            width: 1000px;
+            max-width: 100%;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            overflow: hidden;
+        }
+        
+        .left-panel, .right-panel {
+            flex: 1;
+            padding: 40px;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .left-panel {
+            border-right: 1px solid rgba(0, 0, 0, 0.05);
+            background: rgba(248, 250, 252, 0.5);
+            align-items: center;
+        }
+        
+        h2 {
+            color: #1e293b;
+            font-size: 20px;
+            margin-bottom: 20px;
+            font-weight: 600;
+            position: relative;
+            padding-left: 12px;
+        }
+        
+        h2::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 4px;
+            width: 4px;
+            height: 18px;
+            background: #3b82f6;
+            border-radius: 2px;
+        }
+        
+        #webcam-container {
+            width: 320px;
+            height: 240px;
+            background: #1e293b;
+            border-radius: 16px;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: inset 0 4px 10px rgba(0,0,0,0.3);
+            margin-bottom: 20px;
+            border: 4px solid #fff;
+        }
+        
+        .camera-placeholder {
+            color: #94a3b8;
+            font-size: 14px;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        #detect-status {
+            background: #e2e8f0;
+            color: #334155;
+            padding: 10px 16px;
+            border-radius: 30px;
+            font-size: 14px;
+            font-weight: 500;
+            text-align: center;
+            width: 100%;
+            max-width: 320px;
+        }
+        
+        /* 初始提示區塊樣式 */
+        #placeholder-msg {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex: 1;
+            color: #64748b;
+            font-size: 16px;
+            text-align: center;
+            border: 2px dashed #cbd5e1;
+            border-radius: 16px;
+            padding: 40px;
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        /* 預設隱藏的水果學習內容區塊 */
+        #learning-content {
+            display: none;
+        }
+
+        .fruit-card {
+            background: linear-gradient(135deg, #fef08a 0%, #fef9c3 100%);
+            border: 1px solid #fde047;
+            padding: 30px;
+            border-radius: 16px;
+            text-align: center;
+            margin-bottom: 25px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+        
+        #fruit-ch {
+            font-size: 38px;
+            color: #854d0e;
+            margin-bottom: 5px;
+        }
+        
+        #fruit-en {
+            font-size: 22px;
+            color: #a16207;
+            font-weight: 400;
+            text-transform: capitalize;
+        }
+        
+        .audio-controls {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 25px;
+        }
+        
+        button {
+            flex: 1;
+            padding: 14px;
+            font-size: 16px;
+            font-weight: 500;
+            border: none;
+            background: #2563eb;
+            color: white;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);
+        }
+        
+        button:hover {
+            background: #1d4ed8;
+            transform: translateY(-1px);
+        }
+        
+        button:active {
+            transform: translateY(1px);
+        }
+        
+        .practice-zone {
+            background: rgba(255, 255, 255, 0.6);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+        
+        .practice-zone p {
+            font-size: 14px;
+            color: #475569;
+            margin-bottom: 10px;
+        }
+        
+        input[type="text"] {
+            width: 100%;
+            padding: 14px;
+            font-size: 18px;
+            border: 2px solid #cbd5e1;
+            border-radius: 10px;
+            outline: none;
+            transition: all 0.2s ease;
+            background: #fff;
+        }
+        
+        input[type="text"]:focus {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+        }
+        
+        #feedback-msg {
+            font-weight: 600;
+            margin-top: 12px;
+            font-size: 14px;
+            min-height: 20px;
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+            .left-panel {
+                border-right: none;
+                border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="left-panel">
+        <h2>鏡頭偵測區</h2>
+        <div id="webcam-container">
+            <div class="camera-placeholder">點擊畫面任意處<br>即可點亮啟動相機鏡頭</div>
+        </div>
+        <p id="detect-status">系統就緒，請點擊網頁啟動...</p>
+    </div>
+
+    <div class="right-panel">
+        <h2>水果學習字卡</h2>
+        
+        <div id="placeholder-msg">
+            🔍 請先對準鏡頭展示圖卡，系統將自動為您開啟學習字卡...
+        </div>
+
+        <div id="learning-content">
+            <div class="fruit-card">
+                <h1 id="fruit-ch"></h1>
+                <h3 id="fruit-en"></h3>
+            </div>
+
+            <div class="audio-controls">
+                <button onclick="playVoice('ch')">🔊 聽中文發音</button>
+                <button onclick="playVoice('en')">🔊 聽英文發音</button>
+            </div>
+
+            <div class="practice-zone">
+                <p>拼字練習（請輸入對應的英文單字）：</p>
+                <input type="text" id="type-input" placeholder="在這裡輸入英文單字..." autocomplete="off">
+                <p id="feedback-msg"></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 1. 完整 10 種水果資料庫
+    const fruitList = [
+        { id: "apple", ch: "蘋果", en: "apple" },
+        { id: "watermelon", ch: "西瓜", en: "watermelon" },
+        { id: "banana", ch: "香蕉", en: "banana" },
+        { id: "kiwi", ch: "奇異果", en: "kiwi" },
+        { id: "cherry", ch: "櫻桃", en: "cherry" },
+        { id: "lemon", ch: "檸檬", en: "lemon" },
+        { id: "strawberry", ch: "草莓", en: "strawberry" },
+        { id: "orange", ch: "橘子", en: "orange" },
+        { id: "pear", ch: "梨子", en: "pear" },
+        { id: "pineapple", ch: "鳳梨", en: "pineapple" }
+    ];
+
+    let currentIndex = -1; // 預設為 -1，代表尚未偵測到任何水果
+    let hasDetectedOnce = false; // 紀錄是否曾成功偵測過
+    
+    // 【重要提示】此處網址請替換為您在 Teachable Machine 上傳後的專專屬模型網址
+    const URL = "https://teachablemachine.withgoogle.com/models/g48qUd8KQ/";
+
+    let model, webcam, maxPredictions;
+
+    // 抓取 DOM 元素
+    const fruitChElement = document.getElementById("fruit-ch");
+    const fruitEnElement = document.getElementById("fruit-en");
+    const typeInput = document.getElementById("type-input");
+    const feedbackMsg = document.getElementById("feedback-msg");
+    const detectStatus = document.getElementById("detect-status");
+    const placeholderMsg = document.getElementById("placeholder-msg");
+    const learningContent = document.getElementById("learning-content");
+
+    // 更新介面字卡內容
+    function updateCard() {
+        if (currentIndex === -1) return;
+        
+        const currentFruit = fruitList[currentIndex];
+        fruitChElement.innerText = currentFruit.ch;
+        fruitEnElement.innerText = currentFruit.en;
+        
+        typeInput.value = "";
+        feedbackMsg.innerText = "";
+        typeInput.style.borderColor = "#cbd5e1";
+
+        // 首度偵測成功時，隱藏提示並顯示內容
+        if (!hasDetectedOnce) {
+            placeholderMsg.style.display = "none";
+            learningContent.style.display = "block";
+            hasDetectedOnce = true;
+        }
+    }
+
+    // 瀏覽器 Text-to-Speech 語音發音
+    window.playVoice = function(langType) {
+        if (currentIndex === -1) return;
+        const currentFruit = fruitList[currentIndex];
+        let text = (langType === 'ch') ? currentFruit.ch : currentFruit.en;
+        let lang = (langType === 'ch') ? 'zh-TW' : 'en-US';
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = lang;
+        window.speechSynthesis.speak(utterance);
+    };
+
+    // 即時拼字檢測功能
+    typeInput.addEventListener("input", (e) => {
+        if (currentIndex === -1) return;
+        const userAnswer = e.target.value.trim().toLowerCase();
+        const correctAnswer = fruitList[currentIndex].en.toLowerCase();
+        
+        if (userAnswer === "") {
+            feedbackMsg.innerText = "";
+            typeInput.style.borderColor = "#cbd5e1";
+        } else if (userAnswer === correctAnswer) {
+            feedbackMsg.innerText = "🟢 太棒了！拼字完全正確！";
+            feedbackMsg.style.color = "green";
+            typeInput.style.borderColor = "green";
+        } else {
+            feedbackMsg.innerText = "🔴 拼字不對喔，再檢查看看？";
+            feedbackMsg.style.color = "red";
+            typeInput.style.borderColor = "red";
+        }
+    });
+
+    // 初始化 Teachable Machine 鏡頭與模型
+    async function initWebcam() {
+        if(URL.includes("你的模型編號")) {
+            detectStatus.innerText = "⚠️ 尚未設定真實的 Teachable Machine 模型網址！";
+            setupNativeWebcam();
+            return;
+        }
+
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
+
+        try {
+            detectStatus.innerText = "正在載入 AI 預測模型...";
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            webcam = new tmImage.Webcam(320, 240, true); 
+            await webcam.setup(); 
+            await webcam.play();
+            
+            const container = document.getElementById("webcam-container");
+            container.innerHTML = ""; 
+            container.appendChild(webcam.canvas);
+            
+            detectStatus.innerText = "系統已就緒，請對準鏡頭展示圖卡！";
+            window.requestAnimationFrame(loop);
+        } catch (error) {
+            detectStatus.innerText = "鏡頭或模型載入失敗，改嘗試原生鏡頭...";
+            setupNativeWebcam();
+            console.error(error);
+        }
+    }
+
+    // 原生相機降級處理
+    async function setupNativeWebcam() {
+        const container = document.getElementById("webcam-container");
+        container.innerHTML = "";
+        const video = document.createElement("video");
+        video.autoplay = true;
+        video.playsInline = true;
+        video.style.width = "100%";
+        video.style.height = "100%";
+        video.style.objectFit = "cover";
+        container.appendChild(video);
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = stream;
+            detectStatus.innerText = "相機已開啟（未連接TM網址，目前為預覽模式）";
+        } catch (err) {
+            detectStatus.innerText = "無法取得相機權限，請確認瀏覽器隱私設定。";
+        }
+    }
+
+    let lastPredictTime = 0;
+    async function loop(currentTime) {
+        webcam.update();
+        if (currentTime - lastPredictTime > 500) { 
+            await predict();
+            lastPredictTime = currentTime;
+        }
+        window.requestAnimationFrame(loop);
+    }
+
+    // 核心預測連動邏輯
+    async function predict() {
+        const prediction = await model.predict(webcam.canvas);
+        let highestPrediction = { className: "", probability: 0 };
+        
+        for (let i = 0; i < maxPredictions; i++) {
+            if (prediction[i].probability > highestPrediction.probability) {
+                highestPrediction = prediction[i];
+            }
+        }
+
+        const probPercent = Math.round(highestPrediction.probability * 100);
+        let backgroundClass = prediction.find(p => p.className.toLowerCase() === "background");
+        let backgroundProb = backgroundClass ? backgroundClass.probability : 0;
+
+        // 嚴格模式：機率大於95%且背景機率低於10%才切換
+        if (highestPrediction.probability > 0.95 && 
+            highestPrediction.className.toLowerCase() !== "background" && 
+            backgroundProb < 0.10) {
+            
+            detectStatus.innerText = `偵測到：${highestPrediction.className} (${probPercent}%)`;
+            
+            const foundIndex = fruitList.findIndex(f => f.id === highestPrediction.className);
+            if (foundIndex !== -1 && foundIndex !== currentIndex) {
+                currentIndex = foundIndex;
+                updateCard();
+                playVoice('en'); 
+            }
+        } else {
+            if (!hasDetectedOnce) {
+                detectStatus.innerText = "等待水果卡片中...";
+            } else {
+                detectStatus.innerText = `等待水果卡片中... (目前最高: ${highestPrediction.className} ${probPercent}%)`;
+            }
+        }
+    }
+
+    // 監聽全局點擊
+    window.addEventListener("click", () => {
+        if (!webcam && !document.querySelector("video")) {
+            initWebcam();
+        }
+    }, { once: true });
+</script>
+
+</body>
+</html>
